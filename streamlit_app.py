@@ -26,13 +26,25 @@ def secret(name, default=None):
 
 @st.cache_resource
 def database_config():
+    port = secret("DB_PORT", "3306")
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        port = None
     return {
-        "host": secret("DB_HOST", "localhost"),
-        "port": int(secret("DB_PORT", "3306")),
-        "user": secret("DB_USER", "root"),
+        "host": secret("DB_HOST"),
+        "port": int(port) if port else 3306,
+        "user": secret("DB_USER"),
         "password": secret("DB_PASSWORD", ""),
-        "database": secret("DB_NAME", "university_notice_board"),
+        "database": secret("DB_NAME"),
     }
+
+
+def missing_database_settings():
+    config = database_config()
+    required = ("host", "port", "user", "password", "database")
+    missing = [name for name in required if not config.get(name)]
+    return missing
 
 
 def connect():
@@ -388,8 +400,14 @@ if "database_error" not in st.session_state:
     st.session_state["database_error"] = None
 
 page = st.sidebar.radio("Navigation", ["Notice Board", "Community", "Admin"])
-if st.session_state["database_error"]:
-    st.sidebar.error("Database connection failed. Add DB_HOST, DB_PORT, DB_NAME, DB_USER, and DB_PASSWORD.")
+missing_settings = missing_database_settings()
+if missing_settings:
+    st.sidebar.error(
+        "Database secrets are missing: "
+        + ", ".join(name.upper() for name in missing_settings)
+    )
+elif st.session_state["database_error"]:
+    st.sidebar.error("Database connection failed. Check the database host, credentials, and network access.")
 
 if page == "Notice Board":
     notice_board()
