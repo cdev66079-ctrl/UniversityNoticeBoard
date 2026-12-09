@@ -1,5 +1,8 @@
 import customtkinter as ctk
 from tkinter import messagebox
+import hashlib
+import hmac
+import base64
 
 from database import Database
 
@@ -18,6 +21,28 @@ class AdminLogin(ctk.CTkFrame):
         )
 
         self.create_interface()
+
+    @staticmethod
+    def verify_password(raw_password, stored_password):
+        if not stored_password:
+            return False
+
+        if not stored_password.startswith("pbkdf2_"):
+            return hmac.compare_digest(raw_password, stored_password)
+
+        try:
+            algorithm, iterations, salt, expected = stored_password.split("$", 3)
+            digest_name = algorithm.removeprefix("pbkdf2_")
+            digest = hashlib.pbkdf2_hmac(
+                digest_name,
+                raw_password.encode(),
+                salt.encode(),
+                int(iterations),
+            )
+            actual = base64.b64encode(digest).decode()
+            return hmac.compare_digest(actual, expected)
+        except (AttributeError, ValueError):
+            return False
 
     # ==========================================
     # INTERFACE
@@ -167,10 +192,10 @@ class AdminLogin(ctk.CTkFrame):
                     user_id,
                     name,
                     email,
-                    role
+                    role,
+                    password
                 FROM users
                 WHERE email = %s
-                AND password = %s
                 AND role = 'admin'
                 LIMIT 1
             """
@@ -179,7 +204,6 @@ class AdminLogin(ctk.CTkFrame):
                 query,
                 (
                     email,
-                    password
                 )
             )
 
@@ -188,7 +212,7 @@ class AdminLogin(ctk.CTkFrame):
             cursor.close()
             db.close()
 
-            if user:
+            if user and self.verify_password(password, user["password"]):
 
                 print(
                     "Admin login successful:",
